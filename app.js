@@ -37,6 +37,8 @@
   const REVIEW_INTERVALS = [1, 2, 4, 7, 15];
   const MASTER_STAGE = 5;
   const UNIT_NUMS = Array.from(new Set(DATA.map((d) => d.unit))).sort((a, b) => a - b);
+  const POS_TOKENS = ['n', 'v', 'vt', 'vi', 'adj', 'adv', 'prep', 'conj', 'pron',
+    'num', 'art', 'int', 'exclam', 'aux', 'abbr', 'phr'];
 
   const LS_STATE = 'cet4_word_state_v1';
   const LS_PREFS = 'cet4_prefs_v1';
@@ -447,13 +449,39 @@
     renderQuestion();
   }
 
+  function hasPosLabel(segment) {
+    const s = segment.toLowerCase();
+    return POS_TOKENS.some((t) => s.startsWith(t + '.'));
+  }
+
+  // 给释义的每一段补上该词自己的词性；已带词性前缀的段不再重复添加。
+  function formatMeaning(w) {
+    const raw = String((w && w.meaning) || '').trim();
+    if (!raw) return '';
+    const toks = String((w && w.pos) || '')
+      .toLowerCase().split('/').map((t) => t.trim()).filter(Boolean);
+    if (!toks.length) return raw;
+    const segs = raw.split(' / ').map((s) => s.trim());
+    if (segs.length === toks.length) {
+      return segs.map((s, i) =>
+        (s.toLowerCase().startsWith(toks[i] + '.') || hasPosLabel(s)) ? s : toks[i] + '.' + s
+      ).join(' / ');
+    }
+    if (segs.length === 1) {
+      return hasPosLabel(segs[0]) ? segs[0] : toks.join('/') + '.' + segs[0];
+    }
+    return segs.map((s, i) =>
+      (toks[i] && !hasPosLabel(s)) ? toks[i] + '.' + s : s
+    ).join(' / ');
+  }
+
   function getOptions(word) {
     if (session.optsCache[word.word]) return session.optsCache[word.word];
-    const correct = word.meaning.trim();
+    const correct = formatMeaning(word);
     const seen = new Set([correct]);
     const cands = [];
     const pushUnique = (w) => {
-      const m = (w.meaning || '').trim();
+      const m = formatMeaning(w);
       if (w.word !== word.word && m && m !== correct && !seen.has(m)) {
         seen.add(m);
         cands.push(m);
@@ -498,11 +526,11 @@
 
   function renderChoice(w, ans) {
     const opts = getOptions(w);
+    const correctMeaning = formatMeaning(w);
     const letters = ['A', 'B', 'C', 'D'];
     const head =
       '<div class="q-top"><div>' +
       '<div class="q-word">' + ESC(w.word) + '</div>' +
-      '<div class="q-pos">' + ESC(w.pos || '') + '</div>' +
       '<div class="q-sublabel">' + ESC(lessonLabel({ u: w.unit, l: w.lesson })) + ' · 选出正确释义</div>' +
       '</div>' + starHTML(w) + '</div>';
     let optsHtml = '<div class="opts">';
@@ -511,7 +539,6 @@
         optsHtml += '<button class="opt" data-i="' + i + '"><span class="letter">' + letters[i] + '</span><span>' + ESC(m) + '</span></button>';
       });
     } else {
-      const correctMeaning = w.meaning.trim();
       opts.forEach((m, i) => {
         let cls = 'opt';
         if (m === correctMeaning) cls += ' correct';
@@ -524,7 +551,7 @@
     if (ans) {
       const good = ans.correct;
       tail =
-        '<div class="answer-tag ' + (good ? 'good' : 'bad') + '">' + (good ? '✓ 回答正确' : '✗ 回答错误，正确答案：' + ESC(w.meaning)) + '</div>' +
+        '<div class="answer-tag ' + (good ? 'good' : 'bad') + '">' + (good ? '✓ 回答正确' : '✗ 回答错误，正确答案：' + ESC(correctMeaning)) + '</div>' +
         exampleBox(w);
     }
     $('#questionBox').innerHTML = head + optsHtml + tail;
@@ -532,7 +559,7 @@
       $$('#questionBox .opt').forEach((btn) => {
         btn.addEventListener('click', function () {
           const i = Number(this.dataset.i);
-          const isCorrect = opts[i] === w.meaning.trim();
+          const isCorrect = opts[i] === correctMeaning;
           session.answers[session.idx] = { correct: isCorrect, pickedIndex: i };
           session.correct += isCorrect ? 1 : 0;
           session.wrong += isCorrect ? 0 : 1;
