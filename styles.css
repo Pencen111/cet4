@@ -296,6 +296,22 @@ select:focus, input:focus {
 .answer-tag { margin-top: 14px; font-weight: 800; font-size: 15px; }
 .answer-tag.good { color: var(--green); }
 .answer-tag.bad { color: var(--red); }
+.answer-detail {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f8fafc;
+  color: var(--text-soft);
+  font-size: 13.5px;
+  line-height: 1.8;
+}
+.answer-detail .ad-label {
+  display: inline-block;
+  min-width: 64px;
+  font-weight: 700;
+}
+.answer-detail .ad-wrong { color: var(--red); font-weight: 800; }
 
 .card-q { text-align: center; padding: 24px 8px; }
 .card-q .q-word { font-size: clamp(32px, 9vw, 50px); }

@@ -475,16 +475,22 @@
     ).join(' / ');
   }
 
+  // 群记主词：group 指向别的主词时返回它，主词自身或缺失时返回空串。
+  function mainWordOf(w) {
+    const g = String((w && w.group) || '').trim();
+    return g && g !== w.word ? g : '';
+  }
+
   function getOptions(word) {
     if (session.optsCache[word.word]) return session.optsCache[word.word];
-    const correct = formatMeaning(word);
-    const seen = new Set([correct]);
+    const correct = { text: formatMeaning(word), word, correct: true };
+    const seen = new Set([correct.text]);
     const cands = [];
     const pushUnique = (w) => {
-      const m = formatMeaning(w);
-      if (w.word !== word.word && m && m !== correct && !seen.has(m)) {
-        seen.add(m);
-        cands.push(m);
+      const text = formatMeaning(w);
+      if (w.word !== word.word && text && text !== correct.text && !seen.has(text)) {
+        seen.add(text);
+        cands.push({ text, word: w });
       }
     };
     for (const w of session.pool) pushUnique(w);
@@ -524,6 +530,20 @@
     return '<div class="example-box"><div class="en">' + ESC(w.example_en) + '</div>' + zh + '</div>';
   }
 
+  function answerDetailHTML(w, picked) {
+    const main = mainWordOf(w);
+    let loc = lessonLabel({ u: w.unit, l: w.lesson });
+    if (main) loc += ' · 主词：' + main;
+    let html = '<div class="answer-detail">';
+    html += '<div><span class="ad-label">正确选项</span>' + ESC(loc) + '</div>';
+    if (picked && picked.word) {
+      html += '<div><span class="ad-label">你选了</span><span class="ad-wrong">' +
+        ESC(picked.word.word) + '</span></div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
   function renderChoice(w, ans) {
     const opts = getOptions(w);
     const correctMeaning = formatMeaning(w);
@@ -535,23 +555,25 @@
       '</div>' + starHTML(w) + '</div>';
     let optsHtml = '<div class="opts">';
     if (!ans) {
-      opts.forEach((m, i) => {
-        optsHtml += '<button class="opt" data-i="' + i + '"><span class="letter">' + letters[i] + '</span><span>' + ESC(m) + '</span></button>';
+      opts.forEach((opt, i) => {
+        optsHtml += '<button class="opt" data-i="' + i + '"><span class="letter">' + letters[i] + '</span><span>' + ESC(opt.text) + '</span></button>';
       });
     } else {
-      opts.forEach((m, i) => {
+      opts.forEach((opt, i) => {
         let cls = 'opt';
-        if (m === correctMeaning) cls += ' correct';
-        else if (m === opts[ans.pickedIndex]) cls += ' wrong';
-        optsHtml += '<button class="' + cls + '" disabled><span class="letter">' + letters[i] + '</span><span>' + ESC(m) + '</span></button>';
+        if (opt.correct) cls += ' correct';
+        else if (i === ans.pickedIndex) cls += ' wrong';
+        optsHtml += '<button class="' + cls + '" disabled><span class="letter">' + letters[i] + '</span><span>' + ESC(opt.text) + '</span></button>';
       });
     }
     optsHtml += '</div>';
     let tail = '';
     if (ans) {
       const good = ans.correct;
+      const detail = good ? '' : answerDetailHTML(w, opts[ans.pickedIndex]);
       tail =
         '<div class="answer-tag ' + (good ? 'good' : 'bad') + '">' + (good ? '✓ 回答正确' : '✗ 回答错误，正确答案：' + ESC(correctMeaning)) + '</div>' +
+        detail +
         exampleBox(w);
     }
     $('#questionBox').innerHTML = head + optsHtml + tail;
@@ -559,7 +581,7 @@
       $$('#questionBox .opt').forEach((btn) => {
         btn.addEventListener('click', function () {
           const i = Number(this.dataset.i);
-          const isCorrect = opts[i] === correctMeaning;
+          const isCorrect = !!opts[i].correct;
           session.answers[session.idx] = { correct: isCorrect, pickedIndex: i };
           session.correct += isCorrect ? 1 : 0;
           session.wrong += isCorrect ? 0 : 1;
