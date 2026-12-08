@@ -282,6 +282,61 @@ select:focus, input:focus {
 .opt.wrong .letter { background: var(--red); color: #fff; }
 .opt:disabled { cursor: default; }
 
+.choice-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.blind-btn {
+  border: 1px dashed var(--line);
+  background: #fff;
+  color: var(--text-soft);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.blind-btn:hover { border-color: var(--primary); color: var(--primary); }
+.blind-btn[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+.blind-tip { font-size: 12px; color: var(--text-soft); }
+.choice-tools + .opts { margin-top: 12px; }
+.opts-blind {
+  margin-top: 14px;
+  min-height: 210px;
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+  background: #fcfdff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  cursor: pointer;
+}
+.opts-blind:hover { border-color: var(--primary); background: #fffaf4; }
+.blind-hint { color: var(--text-soft); font-size: 14px; line-height: 1.8; text-align: center; }
+.blind-hint b { color: var(--text); }
+.forgot-btn {
+  border: 2px solid var(--red);
+  background: #fff;
+  color: var(--red);
+  border-radius: 10px;
+  padding: 9px 22px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.forgot-btn:hover { background: var(--red-bg); }
+.forgot-note {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--red-bg);
+  color: #b4232b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .example-box {
   margin-top: 18px;
   background: #f8fafc;

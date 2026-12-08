@@ -441,6 +441,10 @@
       unknown: 0,
       pool: words.slice(),
       optsCache: {},
+      blindMode: false,
+      blindRevealed: new Array(words.length).fill(false),
+      optLockUntil: 0,
+      optLockIdx: -1,
       returnView,
       simple: !!(opts && opts.simple),
     };
@@ -530,13 +534,15 @@
     return '<div class="example-box"><div class="en">' + ESC(w.example_en) + '</div>' + zh + '</div>';
   }
 
-  function answerDetailHTML(w, picked) {
+  function answerDetailHTML(w, picked, ans) {
     const main = mainWordOf(w);
     let loc = lessonLabel({ u: w.unit, l: w.lesson });
     if (main) loc += ' · 主词：' + main;
     let html = '<div class="answer-detail">';
     html += '<div><span class="ad-label">正确选项</span>' + ESC(loc) + '</div>';
-    if (picked && picked.word) {
+    if (ans && ans.forgot) {
+      html += '<div><span class="ad-label">你选了</span><span class="ad-wrong">不记得</span></div>';
+    } else if (picked && picked.word) {
       html += '<div><span class="ad-label">你选了</span><span class="ad-wrong">' +
         ESC(picked.word.word) + '</span></div>';
     }
@@ -548,39 +554,108 @@
     const opts = getOptions(w);
     const correctMeaning = formatMeaning(w);
     const letters = ['A', 'B', 'C', 'D'];
+    const pendingForgot = !!(ans && ans.forgot && ans.pickedIndex == null);
+    const showFeedback = !!ans && !pendingForgot;
+    const canBlind = session.returnView === 'review';
+    const blindHidden = canBlind && !ans && session.blindMode && !session.blindRevealed[session.idx];
     const head =
       '<div class="q-top"><div>' +
       '<div class="q-word">' + ESC(w.word) + '</div>' +
       '<div class="q-sublabel">' + ESC(lessonLabel({ u: w.unit, l: w.lesson })) + ' · 选出正确释义</div>' +
       '</div>' + starHTML(w) + '</div>';
-    let optsHtml = '<div class="opts">';
-    if (!ans) {
-      opts.forEach((opt, i) => {
-        optsHtml += '<button class="opt" data-i="' + i + '"><span class="letter">' + letters[i] + '</span><span>' + ESC(opt.text) + '</span></button>';
-      });
+    let tools = '';
+    if (canBlind && !ans) {
+      const on = !!session.blindMode;
+      tools =
+        '<div class="choice-tools">' +
+        '<button type="button" class="blind-btn" id="blindBtn" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        (on ? '关闭遮挡' : '开启遮挡') + '</button>' +
+        '<span class="blind-tip">' +
+        (blindHidden ? '点击空白处显示选项' : on ? '下一题仍会遮挡' : '开启后先回忆，点击空白处看选项') +
+        '</span></div>';
+    }
+    const note = pendingForgot
+      ? '<div class="forgot-note">已标记不记得，本题按错题计；选择任意选项查看答案。</div>'
+      : '';
+    let optsHtml = '';
+    if (blindHidden) {
+      optsHtml =
+        '<div class="opts-blind" id="blindArea">' +
+        '<div class="blind-hint"><b>先回忆一下释义</b><br>点击空白处显示选项</div>' +
+        '<button type="button" class="forgot-btn" id="forgotBtn">不记得</button>' +
+        '</div>';
     } else {
+      optsHtml = '<div class="opts">';
       opts.forEach((opt, i) => {
         let cls = 'opt';
-        if (opt.correct) cls += ' correct';
-        else if (i === ans.pickedIndex) cls += ' wrong';
-        optsHtml += '<button class="' + cls + '" disabled><span class="letter">' + letters[i] + '</span><span>' + ESC(opt.text) + '</span></button>';
+        if (showFeedback) {
+          if (opt.correct) cls += ' correct';
+          else if (i === ans.pickedIndex) cls += ' wrong';
+        }
+        optsHtml +=
+          '<button type="button" class="' + cls + '" data-i="' + i + '"' + (showFeedback ? ' disabled' : '') + '>' +
+          '<span class="letter">' + letters[i] + '</span><span>' + ESC(opt.text) + '</span></button>';
       });
+      optsHtml += '</div>';
     }
-    optsHtml += '</div>';
     let tail = '';
-    if (ans) {
+    if (showFeedback) {
       const good = ans.correct;
-      const detail = good ? '' : answerDetailHTML(w, opts[ans.pickedIndex]);
+      const detail = good ? '' : answerDetailHTML(w, ans.pickedIndex != null ? opts[ans.pickedIndex] : null, ans);
+      const tag = good
+        ? '✓ 回答正确'
+        : (ans.forgot ? '✗ 已标记不记得，正确答案：' : '✗ 回答错误，正确答案：') + ESC(correctMeaning);
       tail =
-        '<div class="answer-tag ' + (good ? 'good' : 'bad') + '">' + (good ? '✓ 回答正确' : '✗ 回答错误，正确答案：' + ESC(correctMeaning)) + '</div>' +
+        '<div class="answer-tag ' + (good ? 'good' : 'bad') + '">' + tag + '</div>' +
         detail +
         exampleBox(w);
     }
-    $('#questionBox').innerHTML = head + optsHtml + tail;
-    if (!ans) {
+    $('#questionBox').innerHTML = head + tools + note + optsHtml + tail;
+    const blindBtn = $('#blindBtn');
+    if (blindBtn) {
+      blindBtn.addEventListener('click', function () {
+        session.blindMode = !session.blindMode;
+        if (session.blindMode) {
+          session.blindRevealed[session.idx] = false;
+          session.optLockUntil = 0;
+        }
+        renderQuestion();
+      });
+    }
+    const blindArea = $('#blindArea');
+    if (blindArea) {
+      blindArea.addEventListener('click', function (e) {
+        if (e.target.closest('#forgotBtn')) return;
+        session.blindRevealed[session.idx] = true;
+        session.optLockUntil = Date.now() + 250;
+        session.optLockIdx = session.idx;
+        renderQuestion();
+      });
+    }
+    const forgotBtn = $('#forgotBtn');
+    if (forgotBtn) {
+      forgotBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (session.answers[session.idx]) return;
+        session.answers[session.idx] = { correct: false, forgot: true, pickedIndex: null };
+        session.wrong += 1;
+        session.blindRevealed[session.idx] = true;
+        session.optLockUntil = Date.now() + 250;
+        session.optLockIdx = session.idx;
+        renderQuestion();
+      });
+    }
+    if (!showFeedback) {
       $$('#questionBox .opt').forEach((btn) => {
         btn.addEventListener('click', function () {
+          if (session.optLockUntil && Date.now() < session.optLockUntil && session.optLockIdx === session.idx) return;
           const i = Number(this.dataset.i);
+          if (ans && ans.forgot) {
+            ans.pickedIndex = i;
+            if (!opts[i].correct) markAnswered(w.word, false);
+            renderQuestion();
+            return;
+          }
           const isCorrect = !!opts[i].correct;
           session.answers[session.idx] = { correct: isCorrect, pickedIndex: i };
           session.correct += isCorrect ? 1 : 0;
